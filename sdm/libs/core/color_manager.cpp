@@ -53,6 +53,25 @@ GetScPostBlendInterface ColorManagerProxy::create_stc_intf_ = NULL;
 // QDCM command id that libsdm-disp-vndapis uses to set the global PA (HSIC) config
 static const uint32_t kQdcmCmdSetGlobalPaConfig = 0x17;
 
+// A disable without an HSIC payload releases the override to the current STC mode.
+static bool IsGlobalPaReset(const PPDisplayAPIPayload &payload) {
+#ifdef RESTORE_MODE_PA
+  struct GlobalPaHeader {
+    uint32_t command;
+    uint32_t has_config;
+    uint64_t context;
+    uint32_t display_id;
+    uint32_t enable;
+  } header;
+  static_assert(sizeof(header) == 24, "Unexpected global PA header size");
+  if (payload.payload && payload.size == sizeof(header)) {
+    memcpy(&header, payload.payload, sizeof(header));
+    return header.command == kQdcmCmdSetGlobalPaConfig && !header.has_config && !header.enable;
+  }
+#endif
+  return false;
+}
+
 bool NeedsToneMap(const std::vector<Layer> &layers) {
   for (auto &layer : layers) {
     if (layer.request.flags.dest_tone_map) {
@@ -316,15 +335,34 @@ DisplayError ColorManagerProxy::ColorSVCRequestRoute(const PPDisplayAPIPayload &
                                                      PPPendingParams *pending_action) {
   DisplayError ret = kErrorNone;
 
+  const bool reset_pa = IsGlobalPaReset(in_payload);
+  if (reset_pa) {
+    // Avoid touching mode PA at boot. Both cores must return the same action
+    // even if only one of them accepted the previous adjustment.
+    if (global_pa_cfg_.empty()) {
+      pending_action->action = kInvalidating;
+      return kErrorNone;
+    }
+    if (!stc_intf_) {
+      return kErrorNotSupported;
+    }
+  }
+
   // On completion, dspp_features_ will be populated and mark dirty with all resolved dspp
   // feature list with paramaters being transformed into target requirement.
   ret = color_intf_->ColorSVCRequestRoute(in_payload, out_payload, &pp_features_, pending_action);
 
   uint32_t cmd = 0;
-  if (!ret && in_payload.payload && in_payload.size >= sizeof(cmd)) {
+  if (!ret && reset_pa) {
+    global_pa_cfg_.clear();
+    retry_pa_restore_ = true;
+    apply_mode_ = true;
+    pending_action->action = (pending_action->action & ~kNoAction) | kInvalidating;
+  } else if (!ret && in_payload.payload && in_payload.size >= sizeof(cmd)) {
     memcpy(&cmd, in_payload.payload, sizeof(cmd));
     if (cmd == kQdcmCmdSetGlobalPaConfig) {
       global_pa_cfg_.assign(in_payload.payload, in_payload.payload + in_payload.size);
+      retry_pa_restore_ = false;
     }
   }
 
@@ -624,9 +662,11 @@ DisplayError ColorManagerProxy::Validate(DispLayerStack *disp_layer_stack) {
   }
 
   if (needs_update_ || apply_mode_ || update_meta_data) {
-    UpdateModeHwassets(cur_mode_id_, curr_mode_, update_meta_data, meta_data_);
+    ret = UpdateModeHwassets(cur_mode_id_, curr_mode_, update_meta_data, meta_data_);
     DumpColorMetaData(meta_data_);
-    apply_mode_ = false;
+    // Allow one retry without forcing full validation on every frame.
+    apply_mode_ = retry_pa_restore_ && ret != kErrorNone;
+    retry_pa_restore_ = false;
     needs_update_ = false;
   }
 
@@ -1911,6 +1951,10 @@ bool DPUColorManager::IsValidateNeeded() {
     if (needed[0] != needed[i]) {
       DLOGW("Need validate for DPU's are different, DPU0=%d, DPU%d=%d",
                                     (int)needed[0], i, (int)needed[i]);
+#ifdef RESTORE_MODE_PA
+      // A mode restore can require a retry on just the secondary core.
+      return true;
+#endif
     }
   }
 

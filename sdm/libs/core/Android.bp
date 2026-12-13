@@ -13,7 +13,10 @@ cc_library_shared {
         "-fno-operator-names",
         "-Wno-unused-parameter",
         "-DLOG_TAG=\"SDM\"",
-    ],
+    ] + select(soong_config_variable("livedisplay_sdm", "restore_mode_pa"), {
+        true: ["-DRESTORE_MODE_PA"],
+        default: [],
+    }),
     shared_libs: [
         "libdl",
         "libdisplaydebug",

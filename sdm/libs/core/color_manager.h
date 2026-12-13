@@ -250,6 +250,7 @@ class ColorManagerProxy : public ColorManagerIntf {
   PPFeaturesConfig pp_features_;
   FeatureInterface *feature_intf_;
   bool apply_mode_ = false;
+  bool retry_pa_restore_ = false;
   PrimariesTransfer cur_blend_space_ = {};
   uint32_t cur_intent_ = 0;
   int32_t cur_mode_id_ = -1;
