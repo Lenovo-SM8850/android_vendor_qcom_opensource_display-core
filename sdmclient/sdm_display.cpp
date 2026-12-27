@@ -3134,6 +3134,12 @@ bool SDMDisplay::IsModeSwitchAllowed(uint32_t config) {
     return false;
   }
 
+  // The kernel fills the allowed mode switches of DSI panels only. A pluggable display always
+  // reports none, and every switch away from the mode it was connected with would be refused.
+  if (type_ == kPluggable) {
+    return true;
+  }
+
   bool is_new_config_virtual = variable_config_map_[config].is_virtual_config;
   bool allowed_vrr_mode_switch = variable_config_map_[config].allowed_vrr_mode_switch;
   if (is_new_config_virtual) {
