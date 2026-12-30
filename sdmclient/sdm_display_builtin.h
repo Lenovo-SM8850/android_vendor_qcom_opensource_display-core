@@ -182,6 +182,7 @@ private:
  void ReqPerfHintRelease();
  void InitializePerfHints();
  void HandlePowerModeHint(SDMPowerMode mode);
+ void HandleRefreshRateHint();
 
  // SyncTask methods.
  void OnTask(const LayerStitchTaskCode &task_code,
@@ -232,6 +233,8 @@ private:
  static const int kPerfHintMaxRetries = 100;
  int perf_hint_current_retries_ = 1;
  bool enable_perf_hints_ = true;
+ uint32_t perf_hint_refresh_rate_ = 0;
+ nsecs_t perf_hint_failure_time_ = 0;
 
  // Nominal VSync multiplier for Notify EPT heads-up
  const int32_t notify_ept_heads_up_config_ = 2;

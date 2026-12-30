@@ -1658,6 +1658,8 @@ DisplayError SDMDisplayBuiltIn::CommitOrPrepare(
     InitializePerfHints();
   }
 
+  HandleRefreshRateHint();
+
   if (cpu_hint_ && perf_hint_large_comp_cycle_) {
     bool needs_hint = NeedsLargeCompPerfHint();
     HandleLargeCompositionHint(!needs_hint);
@@ -2031,6 +2033,33 @@ void SDMDisplayBuiltIn::HandlePowerModeHint(SDMPowerMode mode) {
     default:
       break;
   }
+}
+
+void SDMDisplayBuiltIn::HandleRefreshRateHint() {
+  if (!cpu_hint_ || !is_primary_) {
+    return;
+  }
+
+  // active_refresh_rate_ already holds the requested rate while a switch is pending.
+  auto config = variable_config_map_.find(GetActiveConfigIndex());
+  if (config == variable_config_map_.end() || config->second.fps == perf_hint_refresh_rate_) {
+    return;
+  }
+
+  // Wait a second after a failure instead of calling perf HAL on every frame.
+  nsecs_t current_time = callbacks_->SystemTime(SYSTEM_TIME_MONOTONIC);
+  if (perf_hint_failure_time_ != 0 &&
+      nanoseconds_to_milliseconds(current_time - perf_hint_failure_time_) < 1000) {
+    return;
+  }
+
+  if (cpu_hint_->ReqRefreshRate(config->second.fps)) {
+    perf_hint_failure_time_ = current_time;
+    return;
+  }
+
+  perf_hint_failure_time_ = 0;
+  perf_hint_refresh_rate_ = config->second.fps;
 }
 
 DisplayError SDMDisplayBuiltIn::SetDpuDmaMode() {

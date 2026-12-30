@@ -72,10 +72,12 @@ public:
  int ReqHintRelease();
  int ReqHint(PerfHintThreadType type, int tid);
  void ReqEvent(int event);
+ int ReqRefreshRate(int refresh_rate);
 
 private:
   const int kLargeComposition = 0x00001097;
   const int kHintPassPid = 0x0000109C; // Inform mpctl about the TID
+  const int kHintRefreshRate = 0x00001094; // Inform mpctl about the refresh rate
   const int kPassPidSuccess = -2;      // Check if mpctl received the TID
 
   bool enabled_ = false;

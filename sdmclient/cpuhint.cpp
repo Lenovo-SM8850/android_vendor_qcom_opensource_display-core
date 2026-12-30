@@ -34,6 +34,7 @@
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 #include <dlfcn.h>
+#include <limits.h>
 #include <thread>
 #include <utils/debug.h>
 
@@ -172,6 +173,20 @@ void CPUHint::ReqEvent(int event) {
     DLOGV_IF(kTagCpuHint, "Sending event/hint (0x%08x) to Perf HAL.", event);
     fn_perf_event_(event, nullptr, 0, nullptr);
   }
+}
+
+int CPUHint::ReqRefreshRate(int refresh_rate) {
+  if (enabled_ && refresh_rate > 0) {
+    int ret = fn_perf_hint_(kHintRefreshRate, nullptr, INT_MAX, refresh_rate);
+    if (ret < 0) {
+      DLOGW("Failed to send refresh rate:%d ret:%d", refresh_rate, ret);
+      return -1;
+    }
+
+    DLOGV_IF(kTagCpuHint, "Successfully sent refresh rate:%d", refresh_rate);
+  }
+
+  return 0;
 }
 
 } // namespace sdm
